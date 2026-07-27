@@ -1,0 +1,124 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// 大分类：攻略 / 家居 / 美妆 / 衣服配饰 / 拍照模版,用户可自行增删改名
+model Category {
+  id           String  @id @default(cuid())
+  name         String  @unique
+  // 攻略这种需要先选城市、再选子分类的三层结构
+  hasCityLayer Boolean @default(false)
+  sortOrder    Int     @default(0)
+
+  subcategories Subcategory[]
+  items         Item[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 仅在 hasCityLayer 分类下使用,比如 曼彻斯特/伦敦/东京
+model City {
+  id   String @id @default(cuid())
+  name String @unique
+
+  subcategories Subcategory[]
+  items         Item[]
+
+  createdAt DateTime @default(now())
+}
+
+// 二级分类,用户可自行增删改名。cityId 为空表示这是非攻略分类下的子分类
+model Subcategory {
+  id        String @id @default(cuid())
+  name      String
+  sortOrder Int    @default(0)
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  cityId String?
+  city   City? @relation(fields: [cityId], references: [id], onDelete: Cascade)
+
+  items Item[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([categoryId, cityId, name])
+}
+
+model Tag {
+  id   String @id @default(cuid())
+  name String @unique
+
+  items ItemTag[]
+
+  createdAt DateTime @default(now())
+}
+
+model Item {
+  id String @id @default(cuid())
+
+  url   String?
+  title String
+  note  String?
+
+  coverImageUrl String?
+  // auto: 抓取网页 og:image 得到; manual: 用户手动上传/粘贴的封面
+  coverSource   String @default("manual")
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  cityId String?
+  city   City? @relation(fields: [cityId], references: [id])
+
+  subcategoryId String?
+  subcategory   Subcategory? @relation(fields: [subcategoryId], references: [id])
+
+  // 想买清单开关(购物车视图靠这个字段聚合)
+  wantToBuy Boolean @default(false)
+  // 已购买/已打卡/已体验
+  isTried   Boolean @default(false)
+
+  tags ItemTag[]
+  logs ItemLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([cityId])
+  @@index([subcategoryId])
+}
+
+model ItemTag {
+  itemId String
+  tagId  String
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, tagId])
+}
+
+// 用户自己的使用心得/打卡记录,一个 Item 下可以有多条,随时间追加
+model ItemLog {
+  id     String @id @default(cuid())
+  itemId String
+  item   Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  content String
+  photos  String[] @default([])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

@@ -1,65 +1,117 @@
-import Image from "next/image";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import ItemCard from "@/components/ItemCard";
+import SearchBox from "@/components/SearchBox";
+import type { Prisma } from "@/generated/prisma/client";
 
-export default function Home() {
+const CATEGORY_ICONS: Record<string, string> = {
+  攻略: "🗺️",
+  家居: "🛋️",
+  美妆: "💄",
+  衣服配饰: "👗",
+  拍照模版: "📸",
+};
+
+export default async function Home(props: PageProps<"/">) {
+  const searchParams = await props.searchParams;
+  const q = typeof searchParams.q === "string" ? searchParams.q.trim() : "";
+
+  if (q) {
+    const where: Prisma.ItemWhereInput = {
+      OR: [
+        { title: { contains: q, mode: "insensitive" } },
+        { note: { contains: q, mode: "insensitive" } },
+        { tags: { some: { tag: { name: { contains: q, mode: "insensitive" } } } } },
+        { city: { name: { contains: q, mode: "insensitive" } } },
+        { subcategory: { name: { contains: q, mode: "insensitive" } } },
+        { category: { name: { contains: q, mode: "insensitive" } } },
+      ],
+    };
+    const items = await prisma.item.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      include: { category: true, city: true, subcategory: true, tags: { include: { tag: true } } },
+    });
+
+    return (
+      <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-4">
+        <SearchBox defaultValue={q} />
+        <div className="mt-3 flex items-center justify-between">
+          <p className="text-sm text-zinc-500">找到 {items.length} 条结果</p>
+          <Link href="/" className="text-sm text-zinc-500 underline">
+            清除搜索
+          </Link>
+        </div>
+        {items.length === 0 ? (
+          <p className="mt-10 text-center text-zinc-400">没有符合条件的收藏</p>
+        ) : (
+          <div className="masonry mt-4">
+            {items.map((item) => (
+              <ItemCard key={item.id} item={item} />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const [categories, recentItems] = await Promise.all([
+    prisma.category.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: { _count: { select: { items: true } } },
+    }),
+    prisma.item.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      include: { category: true, city: true, subcategory: true, tags: { include: { tag: true } } },
+    }),
+  ]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-4">
+      <SearchBox defaultValue="" />
+
+      <Link
+        href="/add"
+        className="mt-4 flex items-center justify-center gap-2 rounded-2xl bg-zinc-900 py-4 text-base font-medium text-white shadow-sm"
+      >
+        <span className="text-xl leading-none">＋</span> 添加收藏
+      </Link>
+
+      <div className="mt-5 grid grid-cols-3 gap-3">
+        {categories.map((c) => (
+          <Link
+            key={c.id}
+            href={`/category/${c.id}`}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white py-4 shadow-sm"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <span className="text-2xl">{CATEGORY_ICONS[c.name] ?? "📁"}</span>
+            <span className="text-sm font-medium text-zinc-800">{c.name}</span>
+            <span className="text-xs text-zinc-400">{c._count.items} 条</span>
+          </Link>
+        ))}
+        <Link
+          href="/cart"
+          className="flex flex-col items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white py-4 shadow-sm"
+        >
+          <span className="text-2xl">🛒</span>
+          <span className="text-sm font-medium text-zinc-800">购物车</span>
+          <span className="text-xs text-zinc-400">想买清单</span>
+        </Link>
+      </div>
+
+      <h2 className="mt-6 mb-3 text-sm font-medium text-zinc-500">最近添加</h2>
+      {recentItems.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white py-16 text-center">
+          <p className="text-zinc-500">还没有收藏内容</p>
         </div>
-      </main>
+      ) : (
+        <div className="masonry">
+          {recentItems.map((item) => (
+            <ItemCard key={item.id} item={item} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
